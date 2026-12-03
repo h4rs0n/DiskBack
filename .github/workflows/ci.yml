@@ -2,14 +2,15 @@ name: diskBack source build
 
 on:
   push:
-  pull_request:
-  workflow_dispatch:
+    tags:
+      - '**'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
