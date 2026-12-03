@@ -1,4 +1,4 @@
-# diskBack 源码构建
+# diskBack
 
 diskBack 是一个 x86-64 磁盘备份与恢复系统，源自[g4l](https://sourceforge.net/projects/g4l/)，感谢g4l作者。
 
