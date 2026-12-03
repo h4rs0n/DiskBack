@@ -1,0 +1,10 @@
+# kind name revision-or-sha256 url
+git buildroot cd8011d7c9965e1bcfc9c18d4272943f9c333b68 https://github.com/buildroot/buildroot.git
+git grub4dos a518a666d7ca0cbfadf68ad7022fcc6258c5bd00 https://github.com/chenall/grub4dos.git
+git mkimage 67dc668d39ec875e2e97628feb3a84fad4bfcae7 https://github.com/grub4dos/mkimage.git
+git memtest86plus 494689a7acbd95db8bf41cd74830b60690c9d33d https://github.com/memtest86plus/memtest86plus.git
+git partclone e111a4cecf89cece22da9ac18a624c5a3f04ac28 https://github.com/Thomas-Tsai/partclone.git
+git fsarchiver f909dcbe521b57fdc82f69b657256e1a04c19220 https://github.com/fdupoux/fsarchiver.git
+archive linux 55ddf0df8325d9dad96fcff7bd93977d22e3f50af06527572af59b77c7632b78 https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.5.tar.xz
+git gnulib d271f868a8df9bbec29049d01e056481b7a1a263 https://github.com/coreutils/gnulib.git
+git testdisk 02941e1b0fce14a33932724de85cbe8385bb70d0 https://github.com/cgsecurity/testdisk.git

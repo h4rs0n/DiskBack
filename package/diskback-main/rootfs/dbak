@@ -1,0 +1,59 @@
+#!/bin/bash
+
+dbak_lib=/usr/lib/diskback
+backup_dir=$dbak_lib/backup
+for module in session.sh ui.sh devices.sh workflows/{partition-table,power,utilities,clone,image,network}.sh backup/{common,menu,benchmark}.sh; do
+  source "$dbak_lib/$module" || exit 1
+done
+unset module
+
+d_agreemenu()
+{
+  $DIALOG --backtitle "$backtitle" \
+  --title "INFORMATION" --clear \
+  --yesno "$projectname - $projectlongname \
+\n\n  $projectname comes with ABSOLUTELY NO WARRANTY ! \
+\n\n  USE AT OWN RISK! \
+\n\n   \
+\n  YES to proceed, NO to quit. " 22 60
+}
+
+d_mainmenu()
+{
+  $DIALOG --backtitle "$backtitle" \
+  --title "MAIN MENU" --cancel-label "Exit" \
+  --menu "Choose where to store or read your backup:" 14 72 7 \
+  "Local Backup / Restore" "Image files on a local disk" \
+  "Network Backup / Restore" "FTP, UDPCAST, CIFS (SMB), SSHFS or NFS" \
+  "Clone Disk" "Directly clone a drive" \
+  "Utilities" "System info and tools" \
+  "ClearHP" "Clear page and hibernation files" \
+  "Show Help" "Show IMPORTANT help" \
+  "Reboot / Power Off" "Immediate and automatic power actions" 2> "$tempfilemain"
+}
+
+dbak_main_menu()
+{
+  local choice
+  while d_mainmenu; do
+    choice=$(<"$tempfilemain")
+    case $choice in
+      "Local Backup / Restore") f_image_menu /mnt/local ;;
+      "Network Backup / Restore") f_network_menu ;;
+      "Clone Disk") f_clone_menu ;;
+      "Utilities") f_utilities_menu ;;
+      "ClearHP") hibpage ;;
+      "Show Help") f_show_help ;;
+      "Reboot / Power Off") f_power_menu ;;
+    esac
+  done
+}
+
+dbak_session_init "$@"
+part_info
+d_agreemenu
+if [[ $? == "$DIALOG_OK" ]]; then
+  dbak_main_menu
+  f_msgbox "EXIT" "Thanks for using $projectname."
+  dbak_session_cleanup
+fi

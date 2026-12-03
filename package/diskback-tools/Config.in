@@ -1,0 +1,4 @@
+config BR2_PACKAGE_DISKBACK_TOOLS
+	bool "diskBack utility programs"
+	help
+	  Progress stream, disk preparation and flash media utilities.

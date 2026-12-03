@@ -1,0 +1,9 @@
+# build dir
+/dl/
+/out/
+
+# cache dir
+__pycache__/
+
+# temporary files
+/tmp/

@@ -1,0 +1,13 @@
+config BR2_PACKAGE_DISKBACK_MAIN
+	bool "diskBack dbak workflows"
+	depends on BR2_INIT_BUSYBOX
+	depends on !BR2_ROOTFS_MERGED_USR # /bin/dbak links to ../dbak
+	depends on BR2_USE_MMU # bash, dialog
+	depends on BR2_PACKAGE_BUSYBOX_SHOW_OTHERS # bash
+	select BR2_PACKAGE_BASH
+	select BR2_PACKAGE_DIALOG
+	select BR2_PACKAGE_DISKBACK_TOOLS
+	select BR2_PACKAGE_XZ
+	help
+	  dbak imaging menus, workflow scripts and BusyBox console startup
+	  for the diskBack live system.

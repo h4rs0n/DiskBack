@@ -1,0 +1,37 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -uo pipefail
+source "${BASH_SOURCE[0]%/*}/common.sh"
+
+if (( $# != 7 )); then
+    backup_error "Usage: image TYPE SOURCE DEST COMPRESSION LEVEL SPLIT WORKDIR"
+    exit 2
+fi
+
+type=$1 source=$2 destination=$3 compression=$4 level=$5 split=$6 workdir=$7
+backup_check_input "$source" "$workdir" || exit $?
+case $split in
+    On|Off) ;;
+    *) backup_error "Unknown split mode: $split"; exit 2 ;;
+esac
+
+case $type in
+    raw|ntfs|btrfs)
+        # Validate before creating a destination on the right of a pipeline.
+        backup_compressor "$compression" "$level" compressor || exit $?
+        if [[ $split == On && $type != btrfs ]]; then
+            backup_stream "$type" "$source" "$workdir" "$compression" "${compressor[@]}" |
+                split -d -b 1000m - "$destination."
+        else
+            backup_stream "$type" "$source" "$workdir" "$compression" "${compressor[@]}" >"$destination"
+        fi
+        ;;
+    fsarchiver)
+        if [[ ! $level =~ ^[1-4]$ ]]; then
+            backup_error "Invalid FSArchiver compression choice: $level"
+            exit 2
+        fi
+        fsarchiver savefs -v -o -Z "$level" "$destination" "$source"
+        ;;
+    *) backup_error "Unknown backup type: $type" ;;
+esac

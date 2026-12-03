@@ -1,0 +1,68 @@
+Report cumulative data-block compression in verbose archives
+
+--- a/src/archwriter.h
++++ b/src/archwriter.h
+@@ -19,6 +19,7 @@
+ #define __ARCHWRITER_H__
+ 
+ #include <limits.h>
++#include <time.h>
+ #include "strlist.h"
+ 
+ struct s_writebuf;
+@@ -40,6 +41,9 @@
+     char   basepath[PATH_MAX]; // path of the first volume of an archive
+     char   volpath[PATH_MAX]; // path of the current volume of an archive
+     cstrlist vollist; // paths to all volumes of an archive
++    u64 inputbytes; // uncompressed file data written so far
++    u64 outputbytes; // stored file data written so far
++    time_t lastreport; // monotonic timestamp of the last ratio update
+ };
+ 
+ int archwriter_init(carchwriter *ai);
+--- a/src/archwriter.c
++++ b/src/archwriter.c
+@@ -284,6 +284,22 @@
+     return 0;
+ }
+ 
++static void archwriter_report_ratio(carchwriter *ai, bool final)
++{
++    struct timespec now;
++
++    if (ai->inputbytes == 0 || g_options.verboselevel < MSG_VERB1)
++        return;
++    if (!final)
++    {
++        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || now.tv_sec <= ai->lastreport)
++            return;
++        ai->lastreport = now.tv_sec;
++    }
++    msgprintf(MSG_VERB1, "%scompression ratio (stored / original file data): %.2f%%\n",
++        final ? "Final " : "Current ", 100.0 * ai->outputbytes / ai->inputbytes);
++}
++
+ int archwriter_write_volfooter(carchwriter *ai, bool lastvol)
+ {
+     struct s_writebuf *wb=NULL;
+@@ -320,7 +336,9 @@
+     
+     dico_destroy(voldico);
+     writebuf_destroy(wb);
+-    
++    if (lastvol)
++        archwriter_report_ratio(ai, true);
++
+     return 0;
+ }
+ 
+@@ -396,6 +414,9 @@
+     }
+ 
+     writebuf_destroy(wb);
++    ai->inputbytes += blkinfo->blkrealsize;
++    ai->outputbytes += blkinfo->blkarsize;
++    archwriter_report_ratio(ai, false);
+     return 0;
+ }
+ 

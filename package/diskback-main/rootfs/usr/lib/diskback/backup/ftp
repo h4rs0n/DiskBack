@@ -1,0 +1,25 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -uo pipefail
+source "${BASH_SOURCE[0]%/*}/common.sh"
+
+if (( $# < 8 )) || [[ $8 != -- ]]; then
+    backup_error "Usage: ftp TYPE SOURCE SERVER REMOTE_PATH COMPRESSION LEVEL WORKDIR -- [AUTH_ARGS...]"
+    exit 2
+fi
+
+type=$1 source=$2 server=$3 remote_path=$4 compression=$5 level=$6 workdir=$7
+shift 8
+case $type in
+    raw|ntfs) ;;
+    *) backup_error "Unknown FTP backup type: $type"; exit 2 ;;
+esac
+if [[ -z $server || $server == -* || -z $remote_path ]]; then
+    backup_error "An FTP server and remote image path are required"
+    exit 2
+fi
+
+backup_check_input "$source" "$workdir" || exit $?
+backup_compressor "$compression" "$level" compressor || exit $?
+upload=(ncftpput -o useHELP_SITE=0 -m "$@" -c -d "$workdir/ncftp.log" "$server" "$remote_path")
+backup_stream "$type" "$source" "$workdir" "$compression" "${compressor[@]}" | "${upload[@]}"

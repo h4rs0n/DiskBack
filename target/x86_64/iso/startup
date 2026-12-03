@@ -1,0 +1,16 @@
+The live system starts dbak automatically on the first console.
+Run dbak without arguments to open the menu with the default settings.
+
+Optional positional arguments:
+  1. FTP server IP address or hostname
+  2. Image filename, with a .gz or .lzo suffix to select compression
+  3. FTP credentials (userid:password or '-u userid -p password')
+  4. Static IPv4 address or dhcp
+  5. FTP image directory (default: img)
+  6. Network interface (for example, eth0)
+  7. Power action after completion (reboot or poweroff)
+
+Example:
+  dbak 192.0.2.1 test.lzo userx:passwordx dhcp img eth0
+
+Press Enter to return to menu

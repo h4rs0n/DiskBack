@@ -1,0 +1,99 @@
+Write PE optional header fields through their declared type
+
+Avoid returning a pointer to a block-local fallback variable. Use the
+selected PE header directly so fields keep their 32- or 64-bit width.
+
+--- a/util/mkimage.c
++++ b/util/mkimage.c
+@@ -315,20 +315,12 @@
+   return section + 1;
+ }
+ 
+-/*
+- * tmp_ is just here so the compiler knows we'll never derefernce a NULL.
+- * It should get fully optimized away.
+- */
+-#define PE_OHDR(o32, o64, field) (*(		\
+-{						\
+-  __typeof__((o64)->field) tmp_;		\
+-  __typeof__((o64)->field) *ret_ = &tmp_;	\
+-  if (o32)					\
+-    ret_ = (void *)(&((o32)->field));		\
+-  else if (o64)				\
+-    ret_ = (void *)(&((o64)->field));		\
+-  ret_;					\
+-}))
++#define PE_SET_OHDR(o32, o64, field, value) do { \
++  if (o32)                                       \
++    (o32)->field = (value);                       \
++  else                                           \
++    (o64)->field = (value);                       \
++} while (0)
+ 
+ #define MOD_HDR_SIZE (sizeof (struct grub_module_header))
+ 
+@@ -681,25 +673,25 @@
+ 	    section = (struct grub_pe32_section_table *)(o64 + 1);
+ 	  }
+ 
+-	PE_OHDR (o32, o64, header_size) = grub_host_to_target32 (header_size);
+-	PE_OHDR (o32, o64, entry_addr) = grub_host_to_target32 (layout.start_address);
+-	PE_OHDR (o32, o64, image_base) = 0;
+-	PE_OHDR (o32, o64, image_size) = grub_host_to_target32 (pe_size);
+-	PE_OHDR (o32, o64, section_alignment) = grub_host_to_target32 (image_target->section_align);
+-	PE_OHDR (o32, o64, file_alignment) = grub_host_to_target32 (GRUB_PE32_FILE_ALIGNMENT);
+-	PE_OHDR (o32, o64, subsystem) = grub_host_to_target16 (GRUB_PE32_SUBSYSTEM_EFI_APPLICATION);
++	PE_SET_OHDR (o32, o64, header_size, grub_host_to_target32 (header_size));
++	PE_SET_OHDR (o32, o64, entry_addr, grub_host_to_target32 (layout.start_address));
++	PE_SET_OHDR (o32, o64, image_base, 0);
++	PE_SET_OHDR (o32, o64, image_size, grub_host_to_target32 (pe_size));
++	PE_SET_OHDR (o32, o64, section_alignment, grub_host_to_target32 (image_target->section_align));
++	PE_SET_OHDR (o32, o64, file_alignment, grub_host_to_target32 (GRUB_PE32_FILE_ALIGNMENT));
++	PE_SET_OHDR (o32, o64, subsystem, grub_host_to_target16 (GRUB_PE32_SUBSYSTEM_EFI_APPLICATION));
+ 
+ 	/* Do these really matter? */
+-	PE_OHDR (o32, o64, stack_reserve_size) = grub_host_to_target32 (0x10000);
+-	PE_OHDR (o32, o64, stack_commit_size) = grub_host_to_target32 (0x10000);
+-	PE_OHDR (o32, o64, heap_reserve_size) = grub_host_to_target32 (0x10000);
+-	PE_OHDR (o32, o64, heap_commit_size) = grub_host_to_target32 (0x10000);
+-
+-	PE_OHDR (o32, o64, num_data_directories) = grub_host_to_target32 (GRUB_PE32_NUM_DATA_DIRECTORIES);
++	PE_SET_OHDR (o32, o64, stack_reserve_size, grub_host_to_target32 (0x10000));
++	PE_SET_OHDR (o32, o64, stack_commit_size, grub_host_to_target32 (0x10000));
++	PE_SET_OHDR (o32, o64, heap_reserve_size, grub_host_to_target32 (0x10000));
++	PE_SET_OHDR (o32, o64, heap_commit_size, grub_host_to_target32 (0x10000));
++
++	PE_SET_OHDR (o32, o64, num_data_directories, grub_host_to_target32 (GRUB_PE32_NUM_DATA_DIRECTORIES));
+ 
+ 	/* The sections.  */
+-	PE_OHDR (o32, o64, code_base) = grub_host_to_target32 (vma);
+-	PE_OHDR (o32, o64, code_size) = grub_host_to_target32 (layout.exec_size);
++	PE_SET_OHDR (o32, o64, code_base, grub_host_to_target32 (vma));
++	PE_SET_OHDR (o32, o64, code_size, grub_host_to_target32 (layout.exec_size));
+ 	section = init_pe_section (image_target, section, ".text",
+ 				   &vma, layout.exec_size,
+ 				   image_target->section_align,
+@@ -709,9 +701,9 @@
+ 				   GRUB_PE32_SCN_MEM_READ);
+ 
+ 	scn_size = ALIGN_UP (layout.kernel_size - layout.exec_size, GRUB_PE32_FILE_ALIGNMENT);
+-	PE_OHDR (o32, o64, data_size) = grub_host_to_target32 (scn_size +
+-							       ALIGN_UP (total_module_size,
+-									 GRUB_PE32_FILE_ALIGNMENT));
++	PE_SET_OHDR (o32, o64, data_size,
++		     grub_host_to_target32 (scn_size + ALIGN_UP (total_module_size,
++								    GRUB_PE32_FILE_ALIGNMENT)));
+ 
+ 	section = init_pe_section (image_target, section, ".data",
+ 				   &vma, scn_size, image_target->section_align,
+@@ -729,8 +721,8 @@
+ 				   GRUB_PE32_SCN_MEM_WRITE);
+ 
+ 	scn_size = layout.reloc_size;
+-	PE_OHDR (o32, o64, base_relocation_table.rva) = grub_host_to_target32 (vma);
+-	PE_OHDR (o32, o64, base_relocation_table.size) = grub_host_to_target32 (scn_size);
++	PE_SET_OHDR (o32, o64, base_relocation_table.rva, grub_host_to_target32 (vma));
++	PE_SET_OHDR (o32, o64, base_relocation_table.size, grub_host_to_target32 (scn_size));
+ 	memcpy (pe_img + raw_data, layout.reloc_section, scn_size);
+ 	init_pe_section (image_target, section, ".reloc",
+ 			 &vma, scn_size, image_target->section_align,

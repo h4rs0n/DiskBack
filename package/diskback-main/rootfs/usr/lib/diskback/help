@@ -1,0 +1,37 @@
+dbak Quick Help
+
+Use the arrow keys to move, Space to mark a choice, and Enter to
+confirm. Use Esc to go back. Page Up and Page Down scroll this help.
+
+Local Backup / Restore
+  1. Use A: Pick Image Location to select where the image is stored.
+  2. Use B: Config filename to enter or select an image name.
+  3. Use E: Backup to select the source disk or partition, or
+     F: Restore to select the target.
+  Use matching Backup and Restore entries for NTFSCLONE, Btrfs,
+  and fsarchiver images.
+
+Network Backup / Restore
+  Use A: Pick device and B: Set IP Address to configure networking
+  as needed.
+  For SMB, SSHFS, or NFS, use C: Network Share, then select
+  A: Pick Image Location and follow the local image workflow.
+  For FTP, set the server, credentials, filename, and image
+  directory with D, E, F, and P. Use H: Backup or I: Restore.
+
+Compression
+  Choose Zstd, XZ (LZMA2), or None. Use K: Compression Option
+  to set the Zstd or XZ level. Select the image's compression
+  format when restoring RAW or NTFSCLONE images or receiving
+  via UDP. Btrfs restore detects the format. L: Compression
+  Benchmark tests the current settings with a sample in RAM.
+  FSArchiver uses its own compression settings.
+
+Before You Confirm
+  Check the source and target by device name and size. Restore and
+  Clone Disk overwrite the selected target. Keep backup images on a
+  different disk or network share.
+
+  ClearHP deletes Windows paging and hibernation files. A mount
+  failure can leave it operating on files already in /mnt/local.
+  The result can report success even when deletion fails.

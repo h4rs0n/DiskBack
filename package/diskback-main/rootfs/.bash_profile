@@ -1,0 +1,1 @@
+usr/lib/diskback/login.sh

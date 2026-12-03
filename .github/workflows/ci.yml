@@ -1,0 +1,89 @@
+name: diskBack source build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ubuntu build dependencies
+        run: |
+          ./scripts/install-host-deps.sh
+          mkdir -p dl out/artifacts
+      - name: Restore download cache
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: diskback-dl-${{ hashFiles('sources.lock', 'configs/*', 'package/**/*.mk') }}
+      - name: Download pinned sources
+        run: make OUT=out/work download
+      - name: Build the source ISO without network access
+        run: |
+          sudo unshare --net -- \
+            setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
+            env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
+            make OUT=out/work OFFLINE=1 iso legal-info
+      - name: Test and collect the source ISO
+        run: |
+          make OUT=out/work OFFLINE=1 check
+          cp -a out/work/release/. out/artifacts/
+          cp -a out/work/test out/artifacts/
+          tar -C out/work/buildroot -czf out/artifacts/diskBack-legal-info.tar.gz legal-info
+      - name: Rebuild a clean tagged image and compare component hashes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mv out/work out/first
+          mkdir out/work
+          rm -rf out/first
+          sudo unshare --net -- \
+            setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
+            env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
+            make OUT=out/work OFFLINE=1 iso
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          first, second = [json.loads(Path(path).read_text()) for path in (
+              'out/artifacts/diskBack.buildinfo.json', 'out/work/release/diskBack.buildinfo.json')]
+          for part, digest in first['components'].items():
+              if second['components'].get(part) != digest:
+                  raise SystemExit(f'{part} differs between clean builds')
+          if first['artifact_sha256'] != second['artifact_sha256']:
+              raise SystemExit('ISO differs between clean builds')
+          first['test_results']['reproducible'] = 'passed'
+          Path('out/artifacts/diskBack.buildinfo.json').write_text(json.dumps(first, indent=2, sort_keys=True) + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diskBack
+          path: out/artifacts
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: diskBack
+          path: release
+      - name: Publish the verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          tar -czf diskBack-configs.tar.gz diskBack-configs
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            diskBack.iso SHA256SUMS diskBack.buildinfo.json diskBack-configs.tar.gz diskBack-legal-info.tar.gz

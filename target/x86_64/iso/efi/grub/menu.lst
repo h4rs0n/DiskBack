@@ -1,0 +1,38 @@
+graphicsmode -1 800
+# Colors use 0x00RRGGBB00RRGGBB, with the background first.
+color normal=0x00C0C0C000000000 highlight=0x0000008000C0C0C0 heading=0x00C0C0C000000000
+color helptext=0x00C0C0C0005A5A5A border=0x00C0C0C0005A5A5A standard=0x00C0C0C0005A5A5A
+font /unifont.hex.gz
+setmenu --auto-num-on --highlight-full --keyhelp=0=0x5A5A5A
+timeout 30
+
+title dbak - bz7x2.5 - Default Screen Resolution
+find --set-root /bz7x2.5
+kernel /bz7x2.5 telnetd=yes
+initrd /initramfs.lzma
+
+
+title memtest 8.10
+find --set-root /mt86p_810_x86_64
+kernel /mt86p_810_x86_64
+
+title PreImage
+cat /preimage
+pause --wait=10
+configfile (bd)/efi/grub/menu.lst
+
+title Disclaim
+cat /disclaim
+pause --wait=10
+configfile (bd)/efi/grub/menu.lst
+
+title Startup
+cat /startup
+pause --wait=10
+configfile (bd)/efi/grub/menu.lst
+
+title Reboot
+reboot
+
+title Switch Off
+halt

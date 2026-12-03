@@ -1,0 +1,17 @@
+Keep the Syslinux pow call in the zzjson parser
+
+With fast math enabled, GCC can turn pow with a constant base into an
+exp call. The COM32 runtime supplies pow but no exp, so libgpl.c32
+fails to load and the Hardware Detection Tool cannot start.
+
+--- a/com32/gpllib/Makefile
++++ b/com32/gpllib/Makefile
+@@ -19,6 +19,8 @@ COM32DIR = $(AUXDIR)/com32
+ 
+ all: makeoutputdirs libgpl.c32
+ 
++zzjson/zzjson_parse.o: CFLAGS += -fno-builtin-pow
++
+ makeoutputdirs:
+ 	@mkdir -p $(foreach b, \
+ 		$(addprefix $(OBJ),$(sort $(dir $(LIBOBJS)))),$(b))

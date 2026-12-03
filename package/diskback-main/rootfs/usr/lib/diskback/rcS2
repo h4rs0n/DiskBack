@@ -1,0 +1,58 @@
+#!/bin/bash
+#Script to be executed by busybox at bootup
+#
+export PATH=/usr/local/sbin:/sbin:/usr/sbin:/usr/local/bin:/bin:/usr/bin
+
+echo "Re-mounting / with read-write permissions"
+mount -n -o remount,rw /
+
+echo "Mounting /proc"
+mount -t proc proc /proc
+
+## Added 5/2/2008 testing mdev to create devices
+mount -t sysfs sysfs /sys
+## Added 5/12/2013 as part of adding firmware support
+##echo /bin/mdev > /proc/sys/kernel/hotplug
+
+## Added 6/23/2026
+
+# CRITICAL FIX: Force mount the actual devtmpfs explicitly for the initramfs
+mount -t devtmpfs devtmpfs /dev
+#9/1/2026 added to fix telnetd??
+mkdir -p /dev/pts
+#mount -t devpts devpts /dev/pts
+mount -t devpts devpts /dev/pts -o gid=5,mode=0620
+
+
+## Fire up modern hotplug daemon support (Replaces legacy hotplug line)
+mdev -s     # Scan and seed the initial devtmpfs tree
+mdev -d     # Start background daemon to catch ACPI / power / USB events
+
+echo "Setting Hostname"
+hostname diskback
+# Changed to have it test for file exist
+
+if [ -e /etc/mtab ]; 
+then
+	echo "/etc/mtab exists"
+else
+	/bin/ln -s /proc/mounts /etc/mtab
+fi
+## 5/23/2008 added to recognize devices
+##echo /bin/mdev >/proc/sys/kernel/hotplug
+## 3/21/2011 added to elimante pop up messages
+klogd -c 4
+chkrun=$(grep run </proc/cmdline)
+export NCURSES_NO_UTF8_ACS=70
+if [ -z "$chkrun" ] ; then 
+firmout=$(dmesg | grep -i firmware |grep -v "(without firmware)" |  grep -v "'firmware': registering")
+if [ -n "$firmout" ] ; then
+  echo -e "Firmware lines from dmesg\nIf any errors, Please contact mikes@guam.net\n\n$firmout" >/tmp/firmout
+  dialog --timeout 30 --textbox /tmp/firmout 13 72 2>/dev/null
+fi
+fi
+# Default for the standalone FTP launchers until dbak selects an interface.
+printf '%s\n' eth0 >/tmp/device
+mdev -s
+vgchange -a y 1>/dev/null 2>/dev/null
+exec /sbin/init

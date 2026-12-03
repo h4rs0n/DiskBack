@@ -1,0 +1,9 @@
+config BR2_PACKAGE_DISKBACK_TESTDISK
+	bool "diskBack TestDisk"
+	depends on BR2_USE_MMU && BR2_TOOLCHAIN_HAS_THREADS && !BR2_STATIC_LIBS
+	select BR2_PACKAGE_E2FSPROGS
+	select BR2_PACKAGE_NCURSES
+	select BR2_PACKAGE_NTFS_3G
+	select BR2_PACKAGE_ZLIB
+	help
+	  TestDisk and PhotoRec for the dbak recovery menu.

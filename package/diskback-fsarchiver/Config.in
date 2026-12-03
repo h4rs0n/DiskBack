@@ -1,0 +1,13 @@
+config BR2_PACKAGE_DISKBACK_FSARCHIVER
+	bool "diskBack FSArchiver"
+	depends on BR2_USE_MMU && BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_BZIP2
+	select BR2_PACKAGE_E2FSPROGS
+	select BR2_PACKAGE_LIBGCRYPT
+	select BR2_PACKAGE_LZ4
+	select BR2_PACKAGE_LZO
+	select BR2_PACKAGE_XZ
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_ZSTD
+	help
+	  FSArchiver builds and restores filesystem archives.

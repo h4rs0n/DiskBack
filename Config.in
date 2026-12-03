@@ -1,0 +1,5 @@
+source "$BR2_EXTERNAL_DBAK_PATH/package/diskback-tools/Config.in"
+source "$BR2_EXTERNAL_DBAK_PATH/package/diskback-main/Config.in"
+source "$BR2_EXTERNAL_DBAK_PATH/package/diskback-partclone/Config.in"
+source "$BR2_EXTERNAL_DBAK_PATH/package/diskback-fsarchiver/Config.in"
+source "$BR2_EXTERNAL_DBAK_PATH/package/diskback-testdisk/Config.in"

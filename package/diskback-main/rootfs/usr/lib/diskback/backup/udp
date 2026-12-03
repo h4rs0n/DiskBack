@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -uo pipefail
+source "${BASH_SOURCE[0]%/*}/common.sh"
+
+if (( $# < 6 )) || [[ $6 != -- ]]; then
+    backup_error "Usage: udp SOURCE INTERFACE COMPRESSION LEVEL WORKDIR -- [SENDER_ARGS...]"
+    exit 2
+fi
+
+source=$1 interface=$2 compression=$3 level=$4 workdir=$5
+shift 6
+if [[ -z $interface ]]; then
+    backup_error "A UDPCAST network interface is required"
+    exit 2
+fi
+backup_check_input "$source" "$workdir" || exit $?
+if [[ $compression == None ]]; then
+    udp-sender "$@" --interface "$interface" -f "$source"
+else
+    backup_compressor "$compression" "$level" compressor || exit $?
+    backup_stream raw "$source" "$workdir" "$compression" "${compressor[@]}" |
+        udp-sender "$@" --interface "$interface"
+fi
