@@ -4,13 +4,14 @@ on:
   push:
     tags:
       - '**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.event.created
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -22,18 +23,28 @@ jobs:
           # Buildroot's intermediate files can exceed the runner's initial free space.
           sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet \
             /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          if sudo docker info >/dev/null 2>&1; then
+            sudo docker image prune --all --force
+          fi
           df -h .
       - name: Install Ubuntu build dependencies
         run: |
           ./scripts/install-host-deps.sh
-          mkdir -p dl out/artifacts
+          mkdir -p dl
+      - name: Clear downloaded Ubuntu packages
+        if: runner.environment == 'github-hosted'
+        run: sudo apt-get clean
       - name: Restore download cache
         uses: actions/cache@v4
         with:
           path: dl
           key: diskback-dl-${{ hashFiles('sources.lock', 'configs/*', 'package/**/*.mk') }}
       - name: Download pinned sources
-        run: make OUT=out/work download
+        run: |
+          make OUT=out/work download
+          # Buildroot uses the checked glibc tarball for offline builds.
+          rm -rf -- dl/glibc/git
+          df -h .
       - name: Build the source ISO without network access
         shell: bash
         run: |
@@ -44,19 +55,23 @@ jobs:
             make OUT=out/work OFFLINE=1 iso legal-info 2>&1 \
             | tee "$RUNNER_TEMP/diskback-logs/build.log" \
             | awk '/^>>> / { print; fflush() }'
+      - name: Free build intermediates before testing
+        run: |
+          mv out/work/buildroot/legal-info out/legal-info
+          rm -rf -- out/work/buildroot
+          df -h .
       - name: Test and collect the source ISO
         run: |
           make OUT=out/work OFFLINE=1 check
-          cp -a out/work/release/. out/artifacts/
-          cp -a out/work/test out/artifacts/
-          tar -C out/work/buildroot -czf out/artifacts/diskBack-legal-info.tar.gz legal-info
+          mv out/work/release out/artifacts
+          mv out/work/test out/artifacts/
+          tar -C out -czf out/artifacts/diskBack-legal-info.tar.gz legal-info
+          rm -rf -- out/legal-info out/work
       - name: Rebuild a clean tagged image and compare component hashes
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          mv out/work out/first
-          mkdir out/work
-          rm -rf out/first
+          df -h .
           sudo unshare --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
             env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
@@ -76,6 +91,7 @@ jobs:
           first['test_results']['reproducible'] = 'passed'
           Path('out/artifacts/diskBack.buildinfo.json').write_text(json.dumps(first, indent=2, sort_keys=True) + '\n')
           PY
+          rm -rf -- out/work
       - name: Show disk usage and build log tails
         if: failure()
         run: |
@@ -99,7 +115,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
