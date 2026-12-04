@@ -14,6 +14,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      DISKBACK_BUILD_PATH: /usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space on the hosted runner
@@ -30,6 +32,8 @@ jobs:
       - name: Install Ubuntu build dependencies
         run: |
           ./scripts/install-host-deps.sh
+          PATH="$DISKBACK_BUILD_PATH" command -v mkfs.vfat
+          PATH="$DISKBACK_BUILD_PATH" command -v fsck.fat
           mkdir -p dl
       - name: Clear downloaded Ubuntu packages
         if: runner.environment == 'github-hosted'
@@ -51,7 +55,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/diskback-logs"
           sudo unshare --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
-            env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
+            env PATH="$DISKBACK_BUILD_PATH" DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
             make OUT=out/work OFFLINE=1 iso legal-info 2>&1 \
             | tee "$RUNNER_TEMP/diskback-logs/build.log" \
             | awk '/^>>> / { print; fflush() }'
@@ -74,7 +78,7 @@ jobs:
           df -h .
           sudo unshare --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
-            env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
+            env PATH="$DISKBACK_BUILD_PATH" DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
             make OUT=out/work OFFLINE=1 iso 2>&1 \
             | tee "$RUNNER_TEMP/diskback-logs/rebuild.log" \
             | awk '/^>>> / { print; fflush() }'
