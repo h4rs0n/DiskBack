@@ -11,131 +11,13 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.created
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    env:
-      DISKBACK_BUILD_PATH: /usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
-    steps:
-      - uses: actions/checkout@v4
-      - name: Free disk space on the hosted runner
-        if: runner.environment == 'github-hosted'
-        run: |
-          df -h .
-          # Buildroot's intermediate files can exceed the runner's initial free space.
-          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet \
-            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
-          if sudo docker info >/dev/null 2>&1; then
-            sudo docker image prune --all --force
-          fi
-          df -h .
-      - name: Install Ubuntu build dependencies
-        run: |
-          ./scripts/install-host-deps.sh
-          PATH="$DISKBACK_BUILD_PATH" command -v mkfs.vfat
-          PATH="$DISKBACK_BUILD_PATH" command -v fsck.fat
-          mkdir -p dl
-      - name: Clear downloaded Ubuntu packages
-        if: runner.environment == 'github-hosted'
-        run: sudo apt-get clean
-      - name: Restore download cache
-        uses: actions/cache@v4
-        with:
-          path: dl
-          key: diskback-dl-${{ hashFiles('sources.lock', 'configs/*', 'package/**/*.mk') }}
-      - name: Download pinned sources
-        run: |
-          make OUT=out/work download
-          # Buildroot uses the checked glibc tarball for offline builds.
-          rm -rf -- dl/glibc/git
-          df -h .
-      - name: Build the source ISO without network access
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/diskback-logs"
-          sudo unshare --net -- \
-            setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
-            env PATH="$DISKBACK_BUILD_PATH" DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
-            make OUT=out/work OFFLINE=1 iso legal-info 2>&1 \
-            | tee "$RUNNER_TEMP/diskback-logs/build.log" \
-            | awk '/^>>> / { print; fflush() }'
-      - name: Free build intermediates before testing
-        run: |
-          mv out/work/buildroot/legal-info out/legal-info
-          rm -rf -- out/work/buildroot
-          df -h .
-      - name: Test and collect the source ISO
-        run: |
-          make OUT=out/work OFFLINE=1 check
-          mv out/work/release out/artifacts
-          mv out/work/test out/artifacts/
-          tar -C out -czf out/artifacts/diskBack-legal-info.tar.gz legal-info
-          rm -rf -- out/legal-info out/work
-      - name: Rebuild a clean tagged image and compare component hashes
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          df -h .
-          sudo unshare --net -- \
-            setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
-            env PATH="$DISKBACK_BUILD_PATH" DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
-            make OUT=out/work OFFLINE=1 iso 2>&1 \
-            | tee "$RUNNER_TEMP/diskback-logs/rebuild.log" \
-            | awk '/^>>> / { print; fflush() }'
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          first, second = [json.loads(Path(path).read_text()) for path in (
-              'out/artifacts/diskBack.buildinfo.json', 'out/work/release/diskBack.buildinfo.json')]
-          for part, digest in first['components'].items():
-              if second['components'].get(part) != digest:
-                  raise SystemExit(f'{part} differs between clean builds')
-          if first['artifact_sha256'] != second['artifact_sha256']:
-              raise SystemExit('ISO differs between clean builds')
-          first['test_results']['reproducible'] = 'passed'
-          Path('out/artifacts/diskBack.buildinfo.json').write_text(json.dumps(first, indent=2, sort_keys=True) + '\n')
-          PY
-          rm -rf -- out/work
-      - name: Show disk usage and build log tails
-        if: failure()
-        run: |
-          df -h . "$RUNNER_TEMP"
-          for log in "$RUNNER_TEMP"/diskback-logs/*.log; do
-            [[ -f "$log" ]] || continue
-            printf '\n%s\n' "${log##*/}"
-            tail -n 80 "$log" | cut -c 1-500
-          done
-      - name: Upload full build logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diskBack-build-logs
-          path: ${{ runner.temp }}/diskback-logs/*.log
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: diskBack
-          path: out/artifacts
-          if-no-files-found: error
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !startsWith(github.ref, 'refs/tags/v'))
+    uses: ./.github/workflows/build.yml
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'push' && github.event.created && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: diskBack
-          path: release
-      - name: Publish the verified build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          cd release
-          sha256sum -c SHA256SUMS
-          tar -czf diskBack-configs.tar.gz diskBack-configs
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            diskBack.iso SHA256SUMS diskBack.buildinfo.json diskBack-configs.tar.gz diskBack-legal-info.tar.gz
+    uses: ./.github/workflows/build.yml
+    with:
+      draft_release: true
