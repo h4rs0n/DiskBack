@@ -15,6 +15,14 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space on the hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          df -h .
+          # Buildroot's intermediate files can exceed the runner's initial free space.
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet \
+            /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h .
       - name: Install Ubuntu build dependencies
         run: |
           ./scripts/install-host-deps.sh
@@ -27,11 +35,15 @@ jobs:
       - name: Download pinned sources
         run: make OUT=out/work download
       - name: Build the source ISO without network access
+        shell: bash
         run: |
+          mkdir -p "$RUNNER_TEMP/diskback-logs"
           sudo unshare --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
             env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
-            make OUT=out/work OFFLINE=1 iso legal-info
+            make OUT=out/work OFFLINE=1 iso legal-info 2>&1 \
+            | tee "$RUNNER_TEMP/diskback-logs/build.log" \
+            | awk '/^>>> / { print; fflush() }'
       - name: Test and collect the source ISO
         run: |
           make OUT=out/work OFFLINE=1 check
@@ -40,6 +52,7 @@ jobs:
           tar -C out/work/buildroot -czf out/artifacts/diskBack-legal-info.tar.gz legal-info
       - name: Rebuild a clean tagged image and compare component hashes
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         run: |
           mv out/work out/first
           mkdir out/work
@@ -47,7 +60,9 @@ jobs:
           sudo unshare --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --reset-env \
             env DISKBACK_SOURCE_REVISION="$GITHUB_SHA" \
-            make OUT=out/work OFFLINE=1 iso
+            make OUT=out/work OFFLINE=1 iso 2>&1 \
+            | tee "$RUNNER_TEMP/diskback-logs/rebuild.log" \
+            | awk '/^>>> / { print; fflush() }'
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -61,6 +76,22 @@ jobs:
           first['test_results']['reproducible'] = 'passed'
           Path('out/artifacts/diskBack.buildinfo.json').write_text(json.dumps(first, indent=2, sort_keys=True) + '\n')
           PY
+      - name: Show disk usage and build log tails
+        if: failure()
+        run: |
+          df -h . "$RUNNER_TEMP"
+          for log in "$RUNNER_TEMP"/diskback-logs/*.log; do
+            [[ -f "$log" ]] || continue
+            printf '\n%s\n' "${log##*/}"
+            tail -n 80 "$log" | cut -c 1-500
+          done
+      - name: Upload full build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diskBack-build-logs
+          path: ${{ runner.temp }}/diskback-logs/*.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: diskBack
