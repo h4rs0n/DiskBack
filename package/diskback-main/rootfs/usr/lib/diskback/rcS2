@@ -47,7 +47,7 @@ export NCURSES_NO_UTF8_ACS=70
 if [ -z "$chkrun" ] ; then 
 firmout=$(dmesg | grep -i firmware |grep -v "(without firmware)" |  grep -v "'firmware': registering")
 if [ -n "$firmout" ] ; then
-  echo -e "Firmware lines from dmesg\nIf any errors, Please contact mikes@guam.net\n\n$firmout" >/tmp/firmout
+  echo -e "Firmware lines from dmesg\nIf any errors, Please record them and ask LLM for help.\n\n$firmout" >/tmp/firmout
   dialog --timeout 30 --textbox /tmp/firmout 13 72 2>/dev/null
 fi
 fi
